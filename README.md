@@ -18,7 +18,7 @@ Flow helps people understand creative JavaScript by placing the source code, liv
 1. Choose **Your own code** in the menu at the top.
 2. Paste your code into the JavaScript, HTML, and CSS tabs.
 3. Select **Run**, or press Ctrl or Command + Enter.
-4. To get clearer steps, select **Improve with AI**. This sends your code to OpenAI.
+4. To get clearer steps, select **Improve with AI**. This sends your code to OpenAI. The button only appears when an AI server is set up, so the live demo does not show it.
 
 ## Run locally
 
@@ -80,7 +80,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 The GitHub Pages workflow publishes the React client from the `codex/live-demo-release` branch. The included examples are fully functional in this static deployment.
 
-Custom AI generation requires the Express server to be deployed separately over HTTPS. Add its public URL as a GitHub Actions repository variable named `REACT_APP_API_URL`, set `CLIENT_ORIGIN` on the server to `https://luluwangyy.github.io`, and redeploy the Pages workflow.
+Custom AI generation requires the Express server to be deployed separately over HTTPS. Add its public URL as a GitHub Actions repository variable named `REACT_APP_API_URL`, set `CLIENT_ORIGIN` on the server to `https://luluwangyy.github.io`, and redeploy the Pages workflow. Until then, the published site hides **Improve with AI**.
 
 Never place `OPENAI_API_KEY` or `DEMO_PASSWORD` in the client, this repository, or a GitHub Actions variable exposed to the browser. Store both as secrets on the backend host.
 

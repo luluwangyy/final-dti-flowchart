@@ -11,7 +11,8 @@ import { FLOW_MAPS } from './flowMaps';
 import { connectLiveTweaks, locateTweak, setTweak } from './tweaks';
 import { BackIcon, CloseIcon, HelpIcon, MoonIcon, NextIcon, SunIcon } from './icons';
 
-const API_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5050';
+// A published build has no AI server unless one was set when it was built. Without one, the AI button stays hidden.
+const API_URL = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://127.0.0.1:5050');
 const OWN_CODE = -1;
 const LAYOUT_DELAY = 60;
 const RESTART_DELAY = 220;
@@ -251,7 +252,7 @@ function App() {
               <div>
                 <h1>Flowchart</h1>
               </div>
-              {map && exampleIndex === OWN_CODE && map.kind !== 'ai' && (
+              {API_URL && map && exampleIndex === OWN_CODE && map.kind !== 'ai' && (
                 <button className="button" type="button" disabled={aiState.busy} onClick={() => improveWithAI()}>
                   {aiState.busy ? 'Reading your code…' : 'Improve with AI'}
                 </button>
