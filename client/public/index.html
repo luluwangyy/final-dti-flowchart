@@ -3,12 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f4f4f2" />
+    <meta name="theme-color" content="#000000" />
     <meta
       name="description"
-      content="Flow turns JavaScript into clear, interactive system maps."
+      content="Pick a sketch, change a number in its code, and watch what happens."
     />
-    <title>Flow — Code, made visible</title>
+    <script>
+      // Dark unless the visitor has chosen light. Set before the first paint so it never flashes white.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem('flow-theme'); } catch (error) {}
+        document.documentElement.dataset.theme = saved === 'light' ? 'light' : 'dark';
+      })();
+    </script>
+    <title>Flow: play with code and see what changes</title>
   </head>
   <body>
     <noscript>You need JavaScript enabled to use Flow.</noscript>

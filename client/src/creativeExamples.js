@@ -2,24 +2,6 @@ export const CREATIVE_EXAMPLES = [
   {
     name: 'Particle terrain',
     category: 'Three.js · generative 3D',
-    description: '',
-    flowchart: `flowchart TB
-  Foundation["Renderer scene and camera #3-18"]
-  Foundation --> Terrain["Create terrain objects #69-81"]
-  Terrain --> Texture["Generate dot texture #27-41"]
-  Terrain --> Points["Build point grid #43-54"]
-  Terrain --> Shadow["Build shadow plane #56-67"]
-  Texture --> GeometryReady["Assemble terrain geometry #70-80"]
-  Points --> GeometryReady
-  Shadow --> GeometryReady
-  GeometryReady --> Motion["Animate crater and camera #110-125"]
-  Motion --> FrameLoop["Run recursive render loop #93-100"]
-  FrameLoop --> Deform["Deform both geometries #83-96"]
-  Deform --> SurfaceMath["Calculate crater and ripple #84-90"]
-  FrameLoop --> ViewTransform["Rotate aim and render #97-99"]
-  Motion --> ViewTransform
-  FrameLoop --> ResizeEvent["Listen for viewport resize #127"]
-  ResizeEvent --> Resize["Refresh camera and renderer #102-108"]`,
     source: {
       javascript: `console.clear();
 
@@ -154,7 +136,6 @@ requestAnimationFrame(render);`,
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/1.20.0/TweenMax.min.js"></script>
 <canvas id="terrain" aria-label="Animated particle terrain"></canvas>
 <aside>
-  <span>Archived study 01</span>
   <strong>Particle terrain</strong>
 </aside>`,
       css: `body {
@@ -162,34 +143,17 @@ requestAnimationFrame(render);`,
   overflow: hidden;
   color: white;
   background: #08090b;
-  font-family: "Maven Pro", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 aside { position: fixed; left: 32px; bottom: 28px; display: grid; gap: 4px; }
-aside span { color: rgba(255,255,255,.5); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+aside span { color: rgba(255,255,255,.72); font-size: 14px; }
 aside strong { font-size: 18px; font-weight: 580; }`
     }
   },
   {
     name: 'Kinetic LILI grid',
     category: 'Anime.js · sequencing',
-    description: 'From the archived project: a letter system built from indexed cells, target partitioning, parallel timelines, stagger logic, and reversible interaction.',
-    flowchart: `flowchart TB
-  Coordinates["setGridCoordinates #27-32"]
-  Coordinates --> Word["Build word indices #8-17"]
-  Word --> Partition["Split letter and field targets #19-25"]
-  Partition --> Letters["Resolve letter cells #22"]
-  Partition --> Background["Resolve background cells #23"]
-  Letters --> Timeline["Build looping timeline #34-69"]
-  Background --> Timeline
-  Timeline --> LetterPhase["Transform letter cells #41-49"]
-  Timeline --> FieldPhase["Transform field cells #51-58"]
-  LetterPhase --> ColorPhase["Resolve accent color #60-66"]
-  FieldPhase --> ColorPhase
-  ColorPhase --> RuntimeListeners["Attach interaction listeners #87-88"]
-  RuntimeListeners --> Pointer["Map pointer to grid tilt #71-76"]
-  Pointer --> Tilt["Write tilt variables #74-75"]
-  RuntimeListeners --> Reverse["Reverse and resume sequence #78-82"]`,
     source: {
       javascript: `const columns = 20;
 const rows = 6;
@@ -282,7 +246,7 @@ document.querySelector('.kinetic-grid').addEventListener('click', reverseSequenc
       html: [
         '<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>',
         '<main>',
-        '  <header><span>Archived study 02</span><strong>Click to reverse</strong></header>',
+        '  <header>Click to reverse</header>',
         '  <div class="kinetic-grid" role="img" aria-label="Animated grid spelling LILI">',
         ...Array.from({ length: 120 }, (_, index) => `    <i class="cell" aria-hidden="true" data-index="${index}"></i>`),
         '  </div>',
@@ -297,11 +261,11 @@ body {
   overflow: hidden;
   color: #18191b;
   background: #d8d7d2;
-  font-family: "Maven Pro", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   perspective: 900px;
 }
 main { width: min(880px, 92vw); }
-header { display: flex; justify-content: space-between; margin-bottom: 18px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+header { margin-bottom: 18px; font-size: 15px; font-weight: 500; }
 .kinetic-grid {
   display: grid;
   grid-template-columns: repeat(20, minmax(10px, 1fr));
@@ -324,20 +288,6 @@ header { display: flex; justify-content: space-between; margin-bottom: 18px; fon
   {
     name: 'Recursive wind garden',
     category: 'Canvas · recursion',
-    description: 'A recursive branching system with depth limits, probabilistic forks, wind forces, seasonal color decisions, and a continuous render loop.',
-    flowchart: `flowchart TB
-  Setup["Canvas and interaction state #1-4"]
-  Setup --> Resize["Scale canvas for the viewport #6-13"]
-  Setup --> Pointer["Update pointer position #74-77"]
-  Pointer --> Wind["Ease wind and branch spread #65-66"]
-  Resize --> Render["Clear and render each frame #63-72"]
-  Wind --> Render
-  Render --> Branch["Draw recursive branch #28-61"]
-  Branch --> LeafCase["Stop recursion at a leaf #29-31"]
-  LeafCase --> Leaf["Draw and color the leaf #15-26"]
-  Branch --> Stem["Draw the swaying stem #34-40"]
-  Stem --> Children["Recurse left and right #42-52"]
-  Stem --> ThirdBranch["Add every third branch #54-60"]`,
     source: {
       javascript: `const canvas = document.querySelector('#garden');
 const context = canvas.getContext('2d');
@@ -422,35 +372,22 @@ requestAnimationFrame(render);`,
       html: `<canvas id="garden" aria-label="Recursive animated tree"></canvas>
 <aside><span>Move your pointer</span><strong>Wind garden</strong></aside>`,
       css: `body {
+  min-height: 100vh;
   margin: 0;
   overflow: hidden;
   color: #273028;
   background: radial-gradient(circle at 50% 76%, #f2ead9, #dfe7dc 54%, #bccbc0);
-  font-family: "Maven Pro", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 canvas { position: fixed; inset: 0; }
 aside { position: fixed; top: 28px; left: 32px; display: grid; gap: 3px; }
-aside span { opacity: .55; font-size: 10px; letter-spacing: .13em; text-transform: uppercase; }
+aside span { opacity: .75; font-size: 14px; }
 aside strong { font-size: 19px; font-weight: 600; }`
     }
   },
   {
     name: 'Boid constellation',
     category: 'Canvas · agent system',
-    description: 'Bring in creative code from an open-source sketch, then inspect it file by file.',
-    flowchart: `flowchart TB
-  Canvas["Configure canvas and flock settings #1-14"]
-  Canvas --> Initialize["Create flock and start rendering #142-144"]
-  Initialize --> Create["Create randomized boids #16-24"]
-  Initialize --> Render["Run the animation frame #121-133"]
-  Render --> Update["Update every boid #93-104"]
-  Update --> Neighbors["Find nearby boids #35-40"]
-  Neighbors --> Flock["Combine flocking forces #42-72"]
-  Flock --> Avoid["Add pointer avoidance #74-84"]
-  Pointer["Track pointer activity #135-140"] --> Avoid
-  Avoid --> Motion["Limit force move and wrap #95-103"]
-  Render --> Connections["Draw nearby connections #106-119"]
-  Render --> Boids["Draw each boid point #126-131"]`,
     source: {
       javascript: `const canvas = document.querySelector('#constellation');
 const context = canvas.getContext('2d');
@@ -603,11 +540,11 @@ requestAnimationFrame(render);`,
   overflow: hidden;
   color: #dce8ff;
   background: #070b14;
-  font-family: "Maven Pro", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 canvas { position: fixed; inset: 0; }
 aside { position: fixed; left: 30px; bottom: 26px; display: grid; gap: 4px; }
-aside span { color: rgba(220,232,255,.46); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
+aside span { color: rgba(220,232,255,.72); font-size: 14px; }
 aside strong { font-size: 18px; font-weight: 580; }`
     }
   }

@@ -6,28 +6,19 @@ Flow helps people understand creative JavaScript by placing the source code, liv
 
 ## What you can do
 
-- Load one of four complete creative-coding studies.
-- Preview the animation directly in the browser.
-- Generate an immediate prebuilt flowchart for every included example.
-- Paste your own JavaScript, HTML, and CSS.
-- Use demo access or a personal OpenAI API key to map custom code.
-- Select a flowchart node to reveal and highlight its source lines.
-- Pan and zoom the diagram or resize each workspace card.
-
-## Try the built-in examples
-
-1. Choose a study from the Creative code library.
-2. Select **Load & preview**. The preview starts automatically.
-3. Select **Generate flowchart**. Included examples use their prebuilt diagrams and do not require AI access.
-4. Select any diagram node to jump to the corresponding JavaScript.
+- See when each part of a sketch runs: once, on every frame, or when something happens.
+- Select a flowchart step to read what it does and highlight its code. Click a line of code to find its step.
+- Drag a slider to change one value in a step. The code marks the value and the preview responds.
+- Paste your own JavaScript, HTML, and CSS and get a flowchart without AI.
+- Improve that flowchart with AI, using the demo password or your own OpenAI API key.
+- Switch between dark and light mode. Flow starts in dark mode and remembers your choice.
 
 ## Use your own code
 
-1. Paste or edit code in the JavaScript, HTML, and CSS tabs.
-2. Select **Launch preview** and confirm that the result runs correctly.
-3. Select **Generate flowchart**.
-4. Connect with the demo password or a personal OpenAI API key when prompted.
-5. After a successful connection, generation resumes automatically.
+1. Choose **Your own code** in the menu at the top.
+2. Paste your code into the JavaScript, HTML, and CSS tabs.
+3. Select **Run**, or press Ctrl or Command + Enter.
+4. To get clearer steps, select **Improve with AI**. This sends your code to OpenAI.
 
 ## Run locally
 
@@ -35,7 +26,7 @@ Flow helps people understand creative JavaScript by placing the source code, liv
 
 - Node.js 20 or newer
 - npm
-- An OpenAI API key if you want to generate diagrams for custom code
+- An OpenAI API key if you want to improve flowcharts with AI
 
 ### Install the server
 
@@ -97,7 +88,7 @@ Never place `OPENAI_API_KEY` or `DEMO_PASSWORD` in the client, this repository, 
 
 ```text
 final-dti-flowchart/
-├── client/             React interface, CodeMirror editor, previews, and Mermaid rendering
+├── client/             React interface, CodeMirror editor, previews, and flowcharts
 ├── server/             Express API and OpenAI integration
 ├── .github/workflows/  GitHub Pages deployment
 └── README.md
@@ -107,13 +98,13 @@ final-dti-flowchart/
 
 - React 18
 - CodeMirror 5
-- Mermaid 11
+- Mermaid 11 (reads the flowcharts that the AI service returns)
 - Express 4
 - OpenAI Node SDK
 
 ## Security notes
 
-- Built-in sample diagrams are generated locally and do not transmit code.
+- Flowcharts for the examples and for pasted code are made in the browser and do not transmit code. Only **Improve with AI** does.
 - Personal API keys are kept in browser memory for the current page session and are sent only to the configured Flow API.
 - Demo credentials and the creator's OpenAI key remain on the server.
 - `server/.env` and build artifacts are excluded from Git.

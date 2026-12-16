@@ -1,1474 +1,400 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import mermaid from 'mermaid';
-import { Controlled as CodeMirror } from 'react-codemirror2';
-import 'codemirror/lib/codemirror.css';
-import 'codemirror/theme/material-darker.css';
-import 'codemirror/mode/javascript/javascript';
-import 'codemirror/mode/htmlmixed/htmlmixed';
-import 'codemirror/mode/css/css';
 import './styles.css';
+import CodeEditor from './CodeEditor';
+import ConnectDialog, { accessHeaders } from './ConnectDialog';
+import Dialog from './Dialog';
+import Flowchart from './Flowchart';
+import { buildLocalMap, buildMapFromMermaid, shiftMap } from './analyze';
 import { CREATIVE_EXAMPLES } from './creativeExamples';
+import { FLOW_MAPS } from './flowMaps';
+import { connectLiveTweaks, locateTweak, setTweak } from './tweaks';
+import { BackIcon, CloseIcon, HelpIcon, MoonIcon, NextIcon, SunIcon } from './icons';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5050';
-const DEFAULT_DIAGRAM_SCALE = 0.78;
-
-const EMPTY_SOURCE = {
-  javascript: '',
-  html: '',
-  css: ''
-};
-
-export const LEGACY_UI_EXAMPLES = [
-  {
-    name: 'Particle field',
-    category: 'Canvas animation',
-    description: 'A visual loop with setup, particles, motion, and resize handling.',
-    source: {
-      javascript: [
-        "const canvas = document.querySelector('#field');",
-        "const context = canvas.getContext('2d');",
-        'const particles = [];',
-        '',
-        'function resizeCanvas() {',
-        '  canvas.width = window.innerWidth;',
-        '  canvas.height = window.innerHeight;',
-        '}',
-        '',
-        'function createParticles(count = 80) {',
-        '  for (let index = 0; index < count; index += 1) {',
-        '    particles.push({',
-        '      x: Math.random() * canvas.width,',
-        '      y: Math.random() * canvas.height,',
-        '      radius: Math.random() * 3 + 1,',
-        '      speed: Math.random() * 0.6 + 0.2',
-        '    });',
-        '  }',
-        '}',
-        '',
-        'function renderFrame() {',
-        "  context.fillStyle = '#f2f2ef';",
-        '  context.fillRect(0, 0, canvas.width, canvas.height);',
-        "  context.fillStyle = '#1d1d1f';",
-        '',
-        '  particles.forEach((particle) => {',
-        '    particle.y -= particle.speed;',
-        '    if (particle.y < -4) particle.y = canvas.height + 4;',
-        '    context.beginPath();',
-        '    context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);',
-        '    context.fill();',
-        '  });',
-        '',
-        '  requestAnimationFrame(renderFrame);',
-        '}',
-        '',
-        "window.addEventListener('resize', resizeCanvas);",
-        'resizeCanvas();',
-        'createParticles();',
-        'renderFrame();'
-      ].join('\n'),
-      html: [
-        '<main class="demo-shell">',
-        '  <p>Generative study 01</p>',
-        '  <h1>A quiet field in motion.</h1>',
-        '  <canvas id="field"></canvas>',
-        '</main>'
-      ].join('\n'),
-      css: [
-        '* { box-sizing: border-box; }',
-        'body {',
-        '  margin: 0;',
-        '  overflow: hidden;',
-        '  font-family: "Maven Pro", sans-serif;',
-        '  background: #f2f2ef;',
-        '  color: #1d1d1f;',
-        '}',
-        '.demo-shell { padding: 48px; }',
-        'p { color: #777; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }',
-        'h1 { position: relative; z-index: 1; max-width: 420px; font-size: 48px; letter-spacing: -.05em; }',
-        'canvas { position: fixed; inset: 0; }'
-      ].join('\n')
-    }
-  },
-  {
-    name: 'Focus list',
-    category: 'DOM interactions',
-    description: 'A compact task filter that shows events, state, and conditional UI.',
-    source: {
-      javascript: [
-        "const filters = document.querySelectorAll('[data-filter]');",
-        "const tasks = document.querySelectorAll('[data-state]');",
-        '',
-        'function updateFilter(nextFilter) {',
-        '  filters.forEach((button) => {',
-        "    button.setAttribute('aria-pressed', button.dataset.filter === nextFilter);",
-        '  });',
-        '',
-        '  tasks.forEach((task) => {',
-        "    const shouldShow = nextFilter === 'all' || task.dataset.state === nextFilter;",
-        '    task.hidden = !shouldShow;',
-        '  });',
-        '}',
-        '',
-        'filters.forEach((button) => {',
-        "  button.addEventListener('click', () => updateFilter(button.dataset.filter));",
-        '});',
-        '',
-        "updateFilter('all');"
-      ].join('\n'),
-      html: [
-        '<main class="focus-list">',
-        '  <header><span>Today</span><strong>3 focused tasks</strong></header>',
-        '  <nav aria-label="Task filters">',
-        '    <button data-filter="all">All</button>',
-        '    <button data-filter="open">Open</button>',
-        '    <button data-filter="done">Done</button>',
-        '  </nav>',
-        '  <article data-state="open">Refine product story <small>09:30</small></article>',
-        '  <article data-state="open">Review interaction map <small>12:00</small></article>',
-        '  <article data-state="done">Prepare prototype <small>Done</small></article>',
-        '</main>'
-      ].join('\n'),
-      css: [
-        'body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #ececea; font-family: "Maven Pro", sans-serif; color: #1d1d1f; }',
-        '.focus-list { width: min(440px, 88vw); padding: 28px; border: 1px solid rgba(0,0,0,.06); border-radius: 22px; background: rgba(255,255,255,.72); box-shadow: 0 24px 60px rgba(0,0,0,.08); }',
-        'header { display: flex; justify-content: space-between; margin-bottom: 24px; color: #777; }',
-        'header strong { color: #1d1d1f; }',
-        'nav { display: flex; gap: 6px; margin-bottom: 18px; }',
-        'button { padding: 8px 12px; border: 0; border-radius: 9px; background: #eee; }',
-        'button[aria-pressed="true"] { color: white; background: #1d1d1f; }',
-        'article { display: flex; justify-content: space-between; padding: 16px 2px; border-top: 1px solid rgba(0,0,0,.07); }',
-        'small { color: #8a8a8f; }'
-      ].join('\n')
-    }
-  },
-  {
-    name: 'Theme switcher',
-    category: 'UI state',
-    description: 'A small theme controller using data attributes and local preferences.',
-    source: {
-      javascript: [
-        "const themeButtons = document.querySelectorAll('[data-theme]');",
-        "const preview = document.querySelector('.theme-preview');",
-        '',
-        'function applyTheme(theme) {',
-        '  preview.dataset.activeTheme = theme;',
-        '  themeButtons.forEach((button) => {',
-        "    const isActive = button.dataset.theme === theme;",
-        "    button.setAttribute('aria-pressed', isActive);",
-        '  });',
-        '}',
-        '',
-        'themeButtons.forEach((button) => {',
-        "  button.addEventListener('click', () => {",
-        '    applyTheme(button.dataset.theme);',
-        '  });',
-        '});',
-        '',
-        "applyTheme('light');"
-      ].join('\n'),
-      html: [
-        '<main class="theme-preview">',
-        '  <p>Appearance</p>',
-        '  <h1>Choose a calm workspace.</h1>',
-        '  <div class="themes">',
-        '    <button data-theme="light">Light</button>',
-        '    <button data-theme="warm">Warm</button>',
-        '    <button data-theme="dark">Dark</button>',
-        '  </div>',
-        '</main>'
-      ].join('\n'),
-      css: [
-        'body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: "Maven Pro", sans-serif; background: #efefed; }',
-        '.theme-preview { width: min(420px, 84vw); padding: 36px; border-radius: 24px; background: #fff; color: #1d1d1f; transition: .25s ease; }',
-        '.theme-preview[data-active-theme="warm"] { background: #f3e8d8; color: #3e3024; }',
-        '.theme-preview[data-active-theme="dark"] { background: #252628; color: #f5f5f2; }',
-        'p { opacity: .56; text-transform: uppercase; letter-spacing: .12em; font-size: 11px; }',
-        'h1 { max-width: 320px; letter-spacing: -.04em; }',
-        '.themes { display: flex; gap: 8px; margin-top: 28px; }',
-        'button { padding: 10px 14px; border: 0; border-radius: 10px; }',
-        'button[aria-pressed="true"] { color: white; background: #146ed8; }'
-      ].join('\n')
-    }
-  },
-  {
-    name: 'Form validation',
-    category: 'Input logic',
-    description: 'A friendly signup form with validation, errors, and a success state.',
-    source: {
-      javascript: [
-        "const form = document.querySelector('#signup');",
-        "const emailInput = document.querySelector('#email');",
-        "const message = document.querySelector('#message');",
-        '',
-        'function validateEmail(email) {',
-        "  return email.includes('@') && email.includes('.');",
-        '}',
-        '',
-        "form.addEventListener('submit', (event) => {",
-        '  event.preventDefault();',
-        '  const email = emailInput.value.trim();',
-        '',
-        '  if (!email) {',
-        "    message.textContent = 'Enter your email to continue.';",
-        "    message.dataset.state = 'error';",
-        '    return;',
-        '  }',
-        '',
-        '  if (!validateEmail(email)) {',
-        "    message.textContent = 'That email does not look complete.';",
-        "    message.dataset.state = 'error';",
-        '    return;',
-        '  }',
-        '',
-        "  message.textContent = 'You are on the list.';",
-        "  message.dataset.state = 'success';",
-        '  form.reset();',
-        '});'
-      ].join('\n'),
-      html: [
-        '<main class="signup-card">',
-        '  <p>Early access</p>',
-        '  <h1>Get the next field note.</h1>',
-        '  <form id="signup">',
-        '    <label for="email">Email address</label>',
-        '    <div><input id="email" type="email" placeholder="you@example.com"><button>Join</button></div>',
-        '    <small id="message" aria-live="polite"></small>',
-        '  </form>',
-        '</main>'
-      ].join('\n'),
-      css: [
-        'body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #e9edf3; font-family: "Maven Pro", sans-serif; color: #1d1d1f; }',
-        '.signup-card { width: min(460px, 86vw); padding: 38px; border-radius: 24px; background: rgba(255,255,255,.82); box-shadow: 0 30px 70px rgba(32,44,62,.12); }',
-        'p, label, small { color: #707077; font-size: 12px; }',
-        'h1 { margin: 10px 0 30px; letter-spacing: -.04em; }',
-        'label { display: block; margin-bottom: 8px; }',
-        'form div { display: flex; gap: 8px; }',
-        'input { flex: 1; padding: 13px; border: 1px solid #ddd; border-radius: 11px; }',
-        'button { padding: 0 18px; color: white; border: 0; border-radius: 11px; background: #146ed8; }',
-        'small { display: block; min-height: 18px; margin-top: 10px; }',
-        'small[data-state="error"] { color: #b64f49; }',
-        'small[data-state="success"] { color: #388157; }'
-      ].join('\n')
-    }
-  }
-];
-
-const EXAMPLES = CREATIVE_EXAMPLES;
-
+const OWN_CODE = -1;
+const LAYOUT_DELAY = 60;
+const RESTART_DELAY = 220;
+const EMPTY_SOURCE = { javascript: '', html: '', css: '' };
 const FILES = [
-  { id: 'javascript', label: 'JavaScript', short: 'JS', mode: 'javascript' },
-  { id: 'html', label: 'HTML', short: 'HTML', mode: 'htmlmixed' },
-  { id: 'css', label: 'CSS', short: 'CSS', mode: 'css' }
+  { id: 'javascript', label: 'JavaScript' },
+  { id: 'html', label: 'HTML' },
+  { id: 'css', label: 'CSS' }
 ];
 
-const STATUS = {
-  idle: {
-    label: '',
-    detail: '',
-    tone: 'neutral'
-  },
-  generating: {
-    label: 'Reading your code',
-    detail: 'Tracing structure, decisions, and relationships…',
-    tone: 'thinking'
-  },
-  completed: {
-    label: 'Flowchart generated',
-    detail: 'Select a diagram node to return to its source lines.',
-    tone: 'success'
-  },
-  error: {
-    label: 'Couldn’t finish this chart',
-    detail: 'Your code is still here. Review the message and try again.',
-    tone: 'error'
-  }
-};
+const isEmpty = (source) => !Object.values(source).some((value) => value.trim());
+const sameSource = (a, b) => FILES.every(({ id }) => a[id] === b[id]);
+const exampleMap = (index) => ({ kind: 'example', ...FLOW_MAPS[index] });
+const scrollBehavior = () =>
+  (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
-function cleanMermaidSyntax(value = '') {
-  const cleaned = value
-    .replace(/^\x60{3}(?:mermaid)?\s*/i, '')
-    .replace(/\s*\x60{3}$/, '')
-    .replace(/[\u200B-\u200D\uFEFF]/g, '')
-    .trim();
-  const lines = cleaned.split('\n');
-  const diagramStart = lines.findIndex((line) => /^\s*(?:flowchart|graph)\s+(?:TD|TB|BT|RL|LR)\b/i.test(line));
-
-  return (diagramStart >= 0 ? lines.slice(diagramStart) : lines)
-    .filter((line) => !/^\s*(?:click|style|classDef|class)\s+/i.test(line))
-    .join('\n')
-    .trim();
+function buildPreview(source, map, run) {
+  const { code, values } = connectLiveTweaks(map ? map.steps : [], source.javascript);
+  const script = code.replace(/<\/script/gi, '<\\/script');
+  return [
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">',
+    `<script>var __flow=${JSON.stringify(values)};`,
+    'addEventListener("error",function(e){parent.postMessage({flowError:e.message||"Something went wrong."},"*")});',
+    'addEventListener("message",function(e){if(e.source===parent&&e.data&&e.data.flowValues)Object.assign(__flow,e.data.flowValues)})</script>',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<style>${source.css}</style>`,
+    `</head><body>${source.html}<script>${script}</script></body></html><!-- run ${run} -->`
+  ].join('');
 }
 
-function buildFallbackMermaid(code = '') {
-  const lines = code.split('\n');
-  const declarations = [];
+function useTheme() {
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'dark');
 
-  lines.forEach((line, index) => {
-    const match = line.match(/^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)|^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(/);
-    const name = match && (match[1] || match[2]);
-    if (name) declarations.push({ name, start: index + 1 });
-  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#000000' : '#f5f5f7';
+  }, [theme]);
 
-  const sections = declarations.length
-    ? declarations.map((item, index) => ({
-        label: item.name.replace(/[^A-Za-z0-9_$ -]/g, ''),
-        start: item.start,
-        end: index < declarations.length - 1 ? declarations[index + 1].start - 1 : lines.length
-      }))
-    : Array.from({ length: Math.ceil(lines.length / 6) }, (_, index) => ({
-        label: `Code section ${index + 1}`,
-        start: index * 6 + 1,
-        end: Math.min((index + 1) * 6, lines.length)
-      }));
-
-  const visibleSections = sections.slice(0, 18);
-  const nodeLines = visibleSections.map((section, index) => {
-      const range = section.start === section.end ? section.start : `${section.start}-${section.end}`;
-      return `  S${index + 1}["${section.label} #${range}"]`;
-    });
-
-  if (!declarations.length) {
-    return ['flowchart TD', '  Root["Code structure"]', ...nodeLines.map((node, index) => `${node}\n  Root --> S${index + 1}`)].join('\n');
-  }
-
-  const edges = [];
-  const incoming = new Set();
-  visibleSections.forEach((section, sourceIndex) => {
-    const body = lines.slice(section.start - 1, section.end).join('\n');
-    visibleSections.forEach((target, targetIndex) => {
-      if (sourceIndex === targetIndex) return;
-      const escapedName = target.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (new RegExp(`\\b${escapedName}\\s*\\(`).test(body)) {
-        edges.push(`  S${sourceIndex + 1} --> S${targetIndex + 1}`);
-        incoming.add(targetIndex);
-      }
-    });
-  });
-
-  const entryEdges = visibleSections
-    .map((section, index) => ({ section, index }))
-    .filter(({ index }) => !incoming.has(index))
-    .map(({ index }) => `  Root --> S${index + 1}`);
-
-  return ['flowchart TD', '  Root["Code structure"]', ...nodeLines, ...entryEdges, ...edges].join('\n');
-}
-
-function getDefaultCardHeights() {
-  if (window.innerWidth <= 820) {
-    return { editor: 680, preview: 300, flowchart: 520 };
-  }
-
-  const columnGap = window.innerWidth <= 1120 ? 10 : 12;
-  const workspaceHeight = Math.max(672, Math.min(window.innerHeight - 100, 820));
-  const previewHeight = Math.max(240, Math.min(300, Math.round(workspaceHeight * 0.35)));
-
-  return {
-    editor: workspaceHeight,
-    preview: previewHeight,
-    flowchart: workspaceHeight - previewHeight - columnGap
+  const toggle = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    window.localStorage.setItem('flow-theme', next);
+    setTheme(next);
   };
+  return [theme, toggle];
 }
 
 function App() {
-  const [source, setSource] = useState(EMPTY_SOURCE);
-  const [activeFile, setActiveFile] = useState('javascript');
-  const [outputView, setOutputView] = useState('hidden');
-  const [selectedExample, setSelectedExample] = useState(0);
-  const [mermaidCode, setMermaidCode] = useState('');
+  const [theme, toggleTheme] = useTheme();
+  const [exampleIndex, setExampleIndex] = useState(0);
+  const [source, setSource] = useState(CREATIVE_EXAMPLES[0].source);
+  const [preview, setPreview] = useState(() => ({
+    source: CREATIVE_EXAMPLES[0].source,
+    document: buildPreview(CREATIVE_EXAMPLES[0].source, FLOW_MAPS[0], 0),
+    delay: LAYOUT_DELAY
+  }));
   const [previewDocument, setPreviewDocument] = useState('');
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [hasPreviewed, setHasPreviewed] = useState(false);
-  const [generationState, setGenerationState] = useState('idle');
-  const [errorMessage, setErrorMessage] = useState('');
-  const [isConnectOpen, setIsConnectOpen] = useState(false);
-  const [isInfoOpen, setIsInfoOpen] = useState(false);
-  const [connectionMode, setConnectionMode] = useState('demo');
-  const [credentialInput, setCredentialInput] = useState('');
-  const [connectionState, setConnectionState] = useState('disconnected');
-  const [connectionMessage, setConnectionMessage] = useState('');
-  const [aiAccess, setAiAccess] = useState(null);
-  const [pendingLineRange, setPendingLineRange] = useState(null);
-  const [diagramTransform, setDiagramTransform] = useState({ x: 0, y: 0, scale: DEFAULT_DIAGRAM_SCALE });
-  const [isDiagramDragging, setIsDiagramDragging] = useState(false);
-  const [cardHeights, setCardHeights] = useState(getDefaultCardHeights);
+  const [previewError, setPreviewError] = useState('');
+  const [map, setMap] = useState(() => exampleMap(0));
+  const [file, setFile] = useState('javascript');
+  const [selection, setSelection] = useState(null);
+  const [dialog, setDialog] = useState('');
+  const [access, setAccess] = useState(null);
+  const [aiState, setAiState] = useState({ busy: false, error: '' });
 
-  const editorRef = useRef(null);
-  const diagramRef = useRef(null);
-  const diagramViewportRef = useRef(null);
-  const diagramDragRef = useRef({ active: false, moved: false, x: 0, y: 0 });
-  const cardResizeRef = useRef(null);
-  const cardsManuallyResizedRef = useRef(false);
-  const renderId = useRef(0);
-  const highlightedLinesRef = useRef([]);
-  const pendingGenerationRef = useRef(false);
-  const activeMeta = FILES.find((file) => file.id === activeFile);
-  const activeValue = source[activeFile];
-  const hasSource = Object.values(source).some((value) => value.trim());
-  const currentStatus = previewLoading
-    ? {
-        label: 'Launching preview',
-        detail: 'Loading the creative-coding libraries and animation canvas…',
-        tone: 'thinking'
-      }
-    : generationState !== 'idle'
-    ? STATUS[generationState]
-    : !hasPreviewed
-      ? STATUS.idle
-      : !aiAccess
-        ? {
-            label: 'Connect AI to continue',
-            detail: 'Connect AI with demo access or a personal key to generate the flowchart.',
-            tone: 'success'
-          }
-        : {
-            label: 'Ready to map',
-            detail: 'The preview is checked and AI access is connected.',
-            tone: 'success'
-          };
-  const example = EXAMPLES[selectedExample];
-  const matchesSelectedExample = FILES.every((file) => source[file.id] === example.source[file.id]);
-  const hasInstantFlowchart = matchesSelectedExample && Boolean(example.flowchart);
+  const ownSourceRef = useRef(EMPTY_SOURCE);
+  const sourceRef = useRef(source);
+  const iframeRef = useRef(null);
+  const runCountRef = useRef(0);
+  const codePanelRef = useRef(null);
+  const mapPanelRef = useRef(null);
+  sourceRef.current = source;
 
-  const applySourceHighlight = useCallback((range) => {
-    const editor = editorRef.current;
-    if (!editor || !range) return false;
+  const example = CREATIVE_EXAMPLES[exampleIndex];
+  const selectedIndex = map && selection ? map.steps.findIndex((item) => item.id === selection.id) : -1;
+  const step = selectedIndex >= 0 ? map.steps[selectedIndex] : null;
+  const hasUnrunEdits = !sameSource(source, preview.source);
+  const isChanged = example && !sameSource(source, example.source);
 
-    const document = editor.getDoc();
-    const lastLine = Math.max(document.lineCount() - 1, 0);
-    const safeStart = Math.min(range.start, lastLine);
-    const safeEnd = Math.min(range.end, lastLine);
-
-    highlightedLinesRef.current.forEach((line) => {
-      document.removeLineClass(line, 'background', 'highlighted-code-line');
-    });
-
-    const highlightedLines = [];
-    editor.operation(() => {
-      for (let line = safeStart; line <= safeEnd; line += 1) {
-        document.addLineClass(line, 'background', 'highlighted-code-line');
-        highlightedLines.push(line);
-      }
-      document.setCursor({ line: safeStart, ch: 0 });
-    });
-
-    highlightedLinesRef.current = highlightedLines;
-    editor.refresh();
-    editor.scrollTo(null, Math.max(editor.heightAtLine(safeStart, 'local') - 8, 0));
-    editor.focus();
-    return true;
-  }, []);
-
-  const fitDiagramToViewport = useCallback(() => {
-    window.requestAnimationFrame(() => {
-      const viewport = diagramViewportRef.current;
-      const content = diagramRef.current;
-      if (!viewport || !content) return;
-
-      const contentWidth = Math.max(content.scrollWidth, 1);
-      const scale = DEFAULT_DIAGRAM_SCALE;
-      setDiagramTransform({
-        x: Math.max((viewport.clientWidth - contentWidth * scale) / 2, 14),
-        y: 18,
-        scale
-      });
-    });
-  }, []);
+  // Sketches read the window size as they start, so load them once the frame has been laid out.
+  const { document: nextDocument, delay: previewDelay } = preview;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPreviewDocument(nextDocument), previewDelay);
+    return () => window.clearTimeout(timer);
+  }, [nextDocument, previewDelay]);
 
   useEffect(() => {
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      theme: 'base',
-      themeVariables: {
-        background: 'transparent',
-        primaryColor: '#ffffff',
-        primaryTextColor: '#1d1d1f',
-        primaryBorderColor: '#d5d5d2',
-        lineColor: '#8a8a8f',
-        secondaryColor: '#f1f1ef',
-        tertiaryColor: '#fafaf8',
-        fontFamily: 'Maven Pro, sans-serif'
-      },
-      flowchart: {
-        curve: 'basis',
-        htmlLabels: false,
-        nodeSpacing: 28,
-        rankSpacing: 72,
-        useMaxWidth: true
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!isConnectOpen && !isInfoOpen) return undefined;
-
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') {
-        pendingGenerationRef.current = false;
-        setIsConnectOpen(false);
-        setIsInfoOpen(false);
+    const onMessage = (event) => {
+      if (iframeRef.current && event.source === iframeRef.current.contentWindow && event.data?.flowError) {
+        setPreviewError(String(event.data.flowError));
       }
     };
-
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [isConnectOpen, isInfoOpen]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function renderDiagram() {
-      if (!mermaidCode || !diagramRef.current) return;
-
-      const id = 'flow-diagram-' + renderId.current;
-      renderId.current += 1;
-
-      try {
-        const isValid = await mermaid.parse(mermaidCode, { suppressErrors: true });
-        if (!isValid) throw new Error('Invalid Mermaid syntax');
-        const { svg } = await mermaid.render(id, mermaidCode);
-        if (!cancelled && diagramRef.current) {
-          diagramRef.current.innerHTML = svg;
-          diagramRef.current.querySelectorAll('.node').forEach((node) => {
-            const label = node.textContent && node.textContent.trim();
-            const sourceRange = label && label.match(/#(\d+)(?:-(\d+))?/);
-            node.setAttribute('role', 'button');
-            node.setAttribute('tabindex', '0');
-            node.setAttribute('aria-label', label ? `Show source: ${label}` : 'Show source code');
-            if (sourceRange) {
-              node.dataset.sourceStart = sourceRange[1];
-              node.dataset.sourceEnd = sourceRange[2] || sourceRange[1];
-            }
-          });
-          fitDiagramToViewport();
-        }
-      } catch (error) {
-        if (!cancelled) {
-          document.getElementById(id)?.remove();
-          document.getElementById(`d${id}`)?.remove();
-          const fallback = buildFallbackMermaid(source.javascript);
-          if (mermaidCode !== fallback) {
-            setMermaidCode(fallback);
-            setGenerationState('completed');
-            setErrorMessage('');
-          } else {
-            setGenerationState('error');
-            setErrorMessage('The diagram format could not be repaired. Try generating it again.');
-          }
-        }
-      }
-    }
-
-    renderDiagram();
-    return () => {
-      cancelled = true;
-    };
-  }, [fitDiagramToViewport, mermaidCode, source.javascript]);
-
-  useEffect(() => {
-    setDiagramTransform({ x: 0, y: 0, scale: DEFAULT_DIAGRAM_SCALE });
-  }, [mermaidCode]);
-
-  useEffect(() => () => {
-    if (cardResizeRef.current) cardResizeRef.current.finishResize();
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
   }, []);
 
   useEffect(() => {
-    let resizeFrame;
+    if (!selection) return;
+    const card = mapPanelRef.current.querySelector(`[data-step="${window.CSS.escape(selection.id)}"]`);
+    if (card && selection.follow) card.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
+  }, [selection]);
 
-    const updateDefaultHeights = () => {
-      if (cardsManuallyResizedRef.current) return;
-      window.cancelAnimationFrame(resizeFrame);
-      resizeFrame = window.requestAnimationFrame(() => {
-        setCardHeights(getDefaultCardHeights());
-      });
-    };
-
-    window.addEventListener('resize', updateDefaultHeights);
-    return () => {
-      window.removeEventListener('resize', updateDefaultHeights);
-      window.cancelAnimationFrame(resizeFrame);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!pendingLineRange || activeFile !== pendingLineRange.file) return undefined;
-    applySourceHighlight(pendingLineRange);
-    return undefined;
-  }, [activeFile, applySourceHighlight, pendingLineRange]);
-
-  const clearCodeHighlights = () => {
-    const editor = editorRef.current;
-    if (editor) {
-      const document = editor.getDoc();
-      highlightedLinesRef.current.forEach((line) => {
-        document.removeLineClass(line, 'background', 'highlighted-code-line');
-      });
-    }
-    highlightedLinesRef.current = [];
-    setPendingLineRange(null);
+  const runSource = (nextSource, nextMap, delay = LAYOUT_DELAY) => {
+    runCountRef.current += 1;
+    setPreviewError('');
+    setPreview({ source: nextSource, document: buildPreview(nextSource, nextMap, runCountRef.current), delay });
   };
 
-  const updateActiveFile = (value) => {
-    clearCodeHighlights();
-    setSource((current) => ({ ...current, [activeFile]: value }));
-    setHasPreviewed(false);
-    setPreviewLoading(false);
-    setMermaidCode('');
-    if (generationState === 'error') {
-      setGenerationState('idle');
-      setErrorMessage('');
-    }
-  };
-
-  const loadExample = (index) => {
-    const nextSource = EXAMPLES[index].source;
-    clearCodeHighlights();
+  const openExample = (index) => {
+    if (exampleIndex === OWN_CODE) ownSourceRef.current = source;
+    const nextSource = index === OWN_CODE ? ownSourceRef.current : CREATIVE_EXAMPLES[index].source;
+    const nextMap = index === OWN_CODE ? buildLocalMap(nextSource.javascript) : exampleMap(index);
+    setExampleIndex(index);
     setSource(nextSource);
-    setSelectedExample(index);
-    setActiveFile('javascript');
-    setMermaidCode('');
-    setPreviewDocument('');
-    setPreviewLoading(false);
-    setHasPreviewed(false);
-    setGenerationState('idle');
-    setErrorMessage('');
-    handlePreview(nextSource);
+    setMap(nextMap);
+    setSelection(null);
+    setFile('javascript');
+    setAiState({ busy: false, error: '' });
+    runSource(nextSource, nextMap);
   };
 
-  const clearWorkspace = () => {
-    clearCodeHighlights();
-    setSource(EMPTY_SOURCE);
-    setActiveFile('javascript');
-    setMermaidCode('');
-    setPreviewDocument('');
-    setPreviewLoading(false);
-    setHasPreviewed(false);
-    setGenerationState('idle');
-    setErrorMessage('');
+  const run = () => {
+    if (exampleIndex === OWN_CODE && map?.kind !== 'ai') {
+      setMap(buildLocalMap(source.javascript));
+      setSelection(null);
+    }
+    runSource(source, map);
   };
 
-  function handlePreview(previewSource = source) {
-    const safeScript = previewSource.javascript.replace(/<\/script/gi, '<\\/script');
-    const document = [
-      '<!doctype html>',
-      '<html lang="en">',
-      '<head>',
-      '<meta charset="utf-8">',
-      '<meta name="viewport" content="width=device-width, initial-scale=1">',
-      '<link rel="preconnect" href="https://fonts.googleapis.com">',
-      '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
-      '<link href="https://fonts.googleapis.com/css2?family=Maven+Pro:wght@400..900&display=swap" rel="stylesheet">',
-      '<style>' + previewSource.css + '</style>',
-      '</head>',
-      '<body>',
-      previewSource.html || '<main style="font-family: Maven Pro, sans-serif; padding: 32px;">Add HTML to preview your interface.</main>',
-      '<script>' + safeScript + '</script>',
-      '</body>',
-      '</html>'
-    ].join('');
+  const editSource = (changedFile, value, change) => {
+    setSource((current) => ({ ...current, [changedFile]: value }));
+    if (changedFile !== 'javascript') return;
+    const replacedEverything = change.from.line === 0 && change.from.ch === 0 &&
+      change.text.length === value.split('\n').length && change.removed.length > 1;
+    if (replacedEverything) {
+      setExampleIndex(OWN_CODE);
+      setMap(null);
+      setSelection(null);
+    } else {
+      setMap((current) => shiftMap(current, change));
+    }
+  };
 
-    setPreviewLoading(true);
-    setPreviewDocument(document + `<!-- preview-${Date.now()} -->`);
-    setHasPreviewed(false);
-    setGenerationState('idle');
-    setErrorMessage('');
-  }
+  const select = useCallback((id, follow = true) => {
+    setSelection(id ? { id, follow } : null);
+    if (id) setFile('javascript');
+  }, []);
 
-  async function generateFlowchart(access) {
-    setGenerationState('generating');
-    setErrorMessage('');
+  const pickLine = (line) => {
+    if (file !== 'javascript' || !map) return;
+    const match = map.steps
+      .filter(({ lines }) => line >= lines[0] && line <= lines[1])
+      .sort((a, b) => (a.lines[1] - a.lines[0]) - (b.lines[1] - b.lines[0]))[0];
+    if (match) select(match.id, false);
+  };
 
-    if (hasInstantFlowchart) {
-      setMermaidCode(cleanMermaidSyntax(example.flowchart));
-      setGenerationState('completed');
+  const tweak = locateTweak(step, source.javascript);
+
+  const changeTweak = (value) => {
+    const nextSource = { ...source, javascript: setTweak(step, source.javascript, value) };
+    setFile('javascript');
+    setSource(nextSource);
+    if (step.tweak.live && !hasUnrunEdits && !previewError) {
+      iframeRef.current.contentWindow.postMessage({ flowValues: { [step.id]: Number(value) } }, '*');
+      setPreview((current) => ({ ...current, source: nextSource }));
+    } else {
+      runSource(nextSource, map, RESTART_DELAY);
+    }
+  };
+
+  const improveWithAI = async (nextAccess = access) => {
+    if (!nextAccess) {
+      setDialog('connect');
       return;
     }
-
+    const requested = source;
+    setAiState({ busy: true, error: '' });
     try {
-      const headers = access.mode === 'personal'
-        ? { 'X-OpenAI-Api-Key': access.secret }
-        : { 'X-Demo-Password': access.secret };
       const response = await axios.post(
-        API_URL + '/generate-flowchart',
+        `${API_URL}/generate-flowchart`,
         {
-          code: source.javascript,
-          htmlCode: source.html || '<!-- No HTML provided -->',
-          cssCode: source.css || '/* No CSS provided */',
+          code: requested.javascript,
+          htmlCode: requested.html || '<!-- No HTML provided -->',
+          cssCode: requested.css || '/* No CSS provided */',
           longestSection: 'JavaScript'
         },
-        { headers }
+        { headers: accessHeaders(nextAccess) }
       );
-
-      const diagram = cleanMermaidSyntax(response.data.mermaid);
-      if (!diagram) throw new Error('The service returned an empty diagram.');
-
-      const isValid = await mermaid.parse(diagram, { suppressErrors: true });
-      setMermaidCode(isValid ? diagram : buildFallbackMermaid(source.javascript));
-      setGenerationState('completed');
+      const nextMap = await buildMapFromMermaid(response.data.mermaid, requested.javascript);
+      if (sourceRef.current.javascript === requested.javascript) {
+        setMap(nextMap);
+        setSelection(null);
+      }
+      setAiState({ busy: false, error: '' });
     } catch (error) {
-      const responseMessage =
-        error.response && error.response.data && error.response.data.error;
-      setGenerationState('error');
-      setErrorMessage(
-        responseMessage ||
-        'Flow could not reach the AI service. Check the server connection and try again.'
-      );
+      setAiState({
+        busy: false,
+        error: error.response?.data?.error || 'The AI couldn’t improve this flowchart, but the one below still works.'
+      });
     }
-  }
-
-  function handleSubmit() {
-    if (!source.javascript.trim()) {
-      setActiveFile('javascript');
-      setGenerationState('error');
-      setErrorMessage('Add JavaScript before generating a flowchart.');
-      return;
-    }
-
-    if (!hasPreviewed) {
-      setGenerationState('error');
-      setErrorMessage(previewLoading
-        ? 'Wait for the preview to finish loading before mapping it.'
-        : 'Launch the preview first so you can check the code before mapping it.');
-      return;
-    }
-
-    if (hasInstantFlowchart) {
-      pendingGenerationRef.current = false;
-      generateFlowchart(aiAccess);
-      return;
-    }
-
-    if (!aiAccess) {
-      pendingGenerationRef.current = true;
-      setIsConnectOpen(true);
-      return;
-    }
-
-    pendingGenerationRef.current = false;
-    generateFlowchart(aiAccess);
-  }
-
-  async function handleConnect(event) {
-    event.preventDefault();
-    const secret = credentialInput.trim();
-
-    if (!secret) {
-      setConnectionState('error');
-      setConnectionMessage(
-        connectionMode === 'demo'
-          ? 'Enter the demo password.'
-          : 'Enter an OpenAI API key.'
-      );
-      return;
-    }
-
-    setConnectionState('connecting');
-    setConnectionMessage('');
-
-    const headers = connectionMode === 'personal'
-      ? { 'X-OpenAI-Api-Key': secret }
-      : { 'X-Demo-Password': secret };
-
-    try {
-      await axios.post(API_URL + '/session/connect', {}, { headers });
-      const nextAccess = { mode: connectionMode, secret };
-      const shouldGenerate = pendingGenerationRef.current;
-      pendingGenerationRef.current = false;
-      setAiAccess(nextAccess);
-      setConnectionState('connected');
-      setConnectionMessage('');
-      setCredentialInput('');
-      setIsConnectOpen(false);
-      if (shouldGenerate) await generateFlowchart(nextAccess);
-    } catch (error) {
-      const responseMessage =
-        error.response && error.response.data && error.response.data.error;
-      setConnectionState('error');
-      setConnectionMessage(
-        responseMessage || 'Flow could not reach the AI service. The server may still be offline.'
-      );
-    }
-  }
-
-  const disconnectAI = () => {
-    setAiAccess(null);
-    setConnectionState('disconnected');
-    setConnectionMessage('');
-  };
-
-  const handleDiagramClick = (event) => {
-    if (diagramDragRef.current.moved) {
-      diagramDragRef.current.moved = false;
-      return;
-    }
-
-    const node = event.target.closest('.node');
-    const text = node && node.textContent;
-    const match = text && text.match(/#(\d+)(?:-(\d+))?/);
-    const sourceStart = node && node.dataset.sourceStart;
-    const sourceEnd = node && node.dataset.sourceEnd;
-    if (!sourceStart && !match) return;
-
-    const start = Math.max(Number(sourceStart || match[1]) - 1, 0);
-    const end = Math.max(Number(sourceEnd || match[2] || match[1]) - 1, start);
-    diagramRef.current.querySelectorAll('.node.is-source-active').forEach((activeNode) => {
-      activeNode.classList.remove('is-source-active');
-    });
-    node.classList.add('is-source-active');
-    const range = { file: 'javascript', start, end, selectedAt: Date.now() };
-    setActiveFile('javascript');
-    setPendingLineRange(range);
-    if (activeFile === 'javascript') applySourceHighlight(range);
-  };
-
-  const updateDiagramZoom = (nextScale, originX, originY) => {
-    setDiagramTransform((current) => {
-      const scale = Math.min(Math.max(nextScale, 0.45), 2.8);
-      const viewport = diagramViewportRef.current;
-      const centerX = originX == null && viewport ? viewport.clientWidth / 2 : originX || 0;
-      const centerY = originY == null && viewport ? viewport.clientHeight / 2 : originY || 0;
-      const contentX = (centerX - current.x) / current.scale;
-      const contentY = (centerY - current.y) / current.scale;
-
-      return {
-        x: centerX - contentX * scale,
-        y: centerY - contentY * scale,
-        scale
-      };
-    });
-  };
-
-  const handleDiagramWheel = (event) => {
-    event.preventDefault();
-    const bounds = diagramViewportRef.current.getBoundingClientRect();
-    const factor = event.deltaY < 0 ? 1.12 : 0.89;
-    updateDiagramZoom(
-      diagramTransform.scale * factor,
-      event.clientX - bounds.left,
-      event.clientY - bounds.top
-    );
-  };
-
-  const handleDiagramPointerDown = (event) => {
-    if (event.button !== 0 || event.target.closest('.node')) return;
-    diagramDragRef.current = {
-      active: true,
-      moved: false,
-      x: event.clientX,
-      y: event.clientY
-    };
-    setIsDiagramDragging(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const handleDiagramPointerMove = (event) => {
-    const drag = diagramDragRef.current;
-    if (!drag.active) return;
-    const deltaX = event.clientX - drag.x;
-    const deltaY = event.clientY - drag.y;
-    if (Math.abs(deltaX) + Math.abs(deltaY) > 3) drag.moved = true;
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    setDiagramTransform((current) => ({ ...current, x: current.x + deltaX, y: current.y + deltaY }));
-  };
-
-  const handleDiagramPointerUp = (event) => {
-    diagramDragRef.current.active = false;
-    setIsDiagramDragging(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
-
-  const beginCardResize = (event, card, minHeight) => {
-    event.preventDefault();
-    cardsManuallyResizedRef.current = true;
-    const startHeight = cardHeights[card];
-    const startY = event.pageY;
-
-    const continueResize = (moveEvent) => {
-      const height = Math.max(minHeight, startHeight + moveEvent.pageY - startY);
-      setCardHeights((current) => ({ ...current, [card]: Math.round(height) }));
-    };
-
-    const finishResize = () => {
-      window.removeEventListener('mousemove', continueResize);
-      window.removeEventListener('mouseup', finishResize);
-      cardResizeRef.current = null;
-      window.setTimeout(() => editorRef.current && editorRef.current.refresh(), 0);
-    };
-
-    cardResizeRef.current = { card, finishResize };
-    window.addEventListener('mousemove', continueResize);
-    window.addEventListener('mouseup', finishResize);
-  };
-
-  const resizeCardWithKeyboard = (event, card, minHeight) => {
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-    event.preventDefault();
-    cardsManuallyResizedRef.current = true;
-    const change = event.key === 'ArrowUp' ? -32 : 32;
-    setCardHeights((current) => ({
-      ...current,
-      [card]: Math.max(minHeight, current[card] + change)
-    }));
   };
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="brand-lockup" aria-label="Flow">
-          <span className="brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="brand-name">Flow</span>
-        </div>
-
+    <div className="app">
+      <header className="topbar glass">
+        <span className="brand">Flow</span>
+        <select
+          className="picker"
+          aria-label="Choose a sketch"
+          value={exampleIndex}
+          onChange={(event) => openExample(Number(event.target.value))}
+        >
+          {CREATIVE_EXAMPLES.map((item, index) => (
+            <option key={item.name} value={index}>{item.name}</option>
+          ))}
+          <option value={OWN_CODE}>Your own code</option>
+        </select>
         <div className="topbar-actions">
           <button
-            className={'connect-button' + (aiAccess ? ' is-connected' : '')}
+            className="icon-button"
             type="button"
-            onClick={() => {
-              pendingGenerationRef.current = false;
-              setIsConnectOpen(true);
-            }}
+            aria-label={theme === 'dark' ? 'Use light mode' : 'Use dark mode'}
+            title={theme === 'dark' ? 'Use light mode' : 'Use dark mode'}
+            onClick={toggleTheme}
           >
-            <i aria-hidden="true" />
-            {aiAccess ? 'AI connected' : 'Connect AI'}
+            {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
           </button>
-          <button className="button button-tertiary" type="button" onClick={clearWorkspace}>
-            New workspace
-          </button>
-          <button
-            className="info-button"
-            type="button"
-            aria-label="About Flow"
-            title="What is Flow?"
-            onClick={() => {
-              pendingGenerationRef.current = false;
-              setIsConnectOpen(false);
-              setIsInfoOpen(true);
-            }}
-          >
-            i
+          <button className="icon-button" type="button" aria-label="How Flow works" title="How Flow works" onClick={() => setDialog('help')}>
+            <HelpIcon />
           </button>
         </div>
       </header>
 
-      <main className="workspace">
-        <section className="glass-panel editor-panel resizable-card" style={{ height: cardHeights.editor }} aria-label="Code workspace" title="Drag the bottom handle to make this card taller or shorter">
-          <header className="editor-heading">
-            <div>
-              <h1 className="card-title">1. Code</h1>
-            </div>
-
-            <div className="example-library" aria-label="Example code library">
-              <div className="example-library-heading">
-                <span>Creative code library</span>
+      <main className={'workspace' + (step ? ' has-step' : '')}>
+        <section className="panel map-panel" aria-label="Flowchart" ref={mapPanelRef}>
+          <div className="map-scroll">
+            <header className="map-heading">
+              <div>
+                <h1>Flowchart</h1>
               </div>
-              <div className="example-picker">
-                <label className="sr-only" htmlFor="example-select">Choose example code</label>
-                <select
-                  id="example-select"
-                  value={selectedExample}
-                  onChange={(event) => setSelectedExample(Number(event.target.value))}
-                >
-                  {EXAMPLES.map((item, index) => (
-                    <option key={item.name} value={index}>
-                      {item.name} — {item.category}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="button button-soft"
-                  type="button"
-                  onClick={() => loadExample(selectedExample)}
-                >
-                  Load &amp; preview
+              {map && exampleIndex === OWN_CODE && map.kind !== 'ai' && (
+                <button className="button" type="button" disabled={aiState.busy} onClick={() => improveWithAI()}>
+                  {aiState.busy ? 'Reading your code…' : 'Improve with AI'}
                 </button>
-              </div>
-              <p className="own-code-note">You can also paste your own creative-coding example into the editor below.</p>
-            </div>
-          </header>
-
-          <nav className="file-tabs" aria-label="Source files">
-            {FILES.map((file) => (
-              <button
-                className={'file-tab' + (activeFile === file.id ? ' is-active' : '')}
-                key={file.id}
-                type="button"
-                aria-current={activeFile === file.id ? 'page' : undefined}
-                onClick={() => setActiveFile(file.id)}
-              >
-                {file.label}
-              </button>
-            ))}
-          </nav>
-
-          <div className="editor-surface">
-            <CodeMirror
-              value={activeValue}
-              options={{
-                mode: activeMeta.mode,
-                theme: 'material-darker',
-                lineNumbers: true,
-                lineWrapping: false,
-                tabSize: 2,
-                indentUnit: 2
-              }}
-              editorDidMount={(editor) => {
-                editorRef.current = editor;
-              }}
-              onBeforeChange={(editor, data, value) => updateActiveFile(value)}
-            />
-          </div>
-
-          <button
-            className="card-resize-handle"
-            type="button"
-            aria-label="Resize code card vertically"
-            onMouseDown={(event) => beginCardResize(event, 'editor', 560)}
-            onKeyDown={(event) => resizeCardWithKeyboard(event, 'editor', 560)}
-          ><span aria-hidden="true" /></button>
-        </section>
-
-        <div className="right-column" aria-label="Preview and flowchart workspace">
-        <section className="glass-panel preview-panel resizable-card" style={{ height: cardHeights.preview }} aria-label="Live preview" title="Drag the bottom handle to make this card taller or shorter">
-          <header className="card-toolbar">
-            <h2 className="card-title">2. Preview</h2>
-            <button
-              className="button button-preview"
-              type="button"
-              onClick={() => {
-                if (hasSource) {
-                  handlePreview();
-                  return;
-                }
-
-                loadExample(selectedExample);
-              }}
-              disabled={previewLoading}
-            >
-              <strong aria-hidden="true">▶</strong>
-              {previewLoading ? 'Loading preview…' : previewDocument ? 'Reload preview' : 'Launch preview'}
-            </button>
-          </header>
-
-          <div className="output-stage preview-stage">
-            {previewDocument ? (
-              <iframe
-                className="preview-frame"
-                title="Live code preview"
-                sandbox="allow-scripts"
-                srcDoc={previewDocument}
-                onLoad={() => {
-                  setPreviewLoading(false);
-                  setHasPreviewed(true);
-                }}
-              />
+              )}
+            </header>
+            {aiState.error && <p className="form-error" role="alert">{aiState.error}</p>}
+            {map ? (
+              <Flowchart map={map} selectedId={step ? step.id : null} onSelect={select} />
             ) : (
-              <div className="empty-state compact">
-                <span className="preview-symbol" aria-hidden="true">↗</span>
-                <h2>See the code in motion.</h2>
-              </div>
-            )}
-
-            {previewLoading && (
-              <div className="preview-loading" role="status" aria-live="polite">
-                <span className="motion-symbol" aria-hidden="true"><i /><i /><i /></span>
-                <strong>Launching the animation</strong>
+              <div className="empty">
+                <h2>Map your own sketch</h2>
+                <p>Paste your JavaScript into the code panel and press Run.</p>
               </div>
             )}
           </div>
-          <button
-            className="card-resize-handle"
-            type="button"
-            aria-label="Resize preview card vertically"
-            onMouseDown={(event) => beginCardResize(event, 'preview', 240)}
-            onKeyDown={(event) => resizeCardWithKeyboard(event, 'preview', 240)}
-          ><span aria-hidden="true" /></button>
-        </section>
 
-        <section className="glass-panel flowchart-panel resizable-card" style={{ height: cardHeights.flowchart }} aria-label="Generated flowchart" title="Drag the bottom handle to make this card taller or shorter">
-          <header className="card-toolbar">
-            <h2 className="card-title">3. Flowchart</h2>
-            <button
-              className="button button-flowchart"
-              type="button"
-              onClick={handleSubmit}
-              disabled={generationState === 'generating' || !hasSource || !hasPreviewed}
-            >
-              <span className={generationState === 'generating' ? 'spark is-thinking' : 'spark'} aria-hidden="true">✦</span>
-              {generationState === 'generating' ? 'Mapping…' : 'Generate flowchart'}
-            </button>
-          </header>
-
-          <div className="output-stage flowchart-stage">
-            {!hasPreviewed && !previewLoading && !mermaidCode && (
-              <div className="empty-state compact">
-                <div className="flow-glyph" aria-hidden="true"><span /><span /><span /></div>
-                <h2>The map follows the motion.</h2>
-              </div>
-            )}
-
-            {previewLoading && !mermaidCode && (
-              <div className="empty-state compact">
-                <span className="thinking-orbit" aria-hidden="true"><i /></span>
-                <h2>Preview is still loading.</h2>
-              </div>
-            )}
-
-            {hasPreviewed && !aiAccess && !hasInstantFlowchart && !mermaidCode && (
-              <div className="api-gate">
-                <h2>Connect before mapping.</h2>
-                <button
-                  className="button button-soft"
-                  type="button"
-                  onClick={() => {
-                    pendingGenerationRef.current = false;
-                    setIsConnectOpen(true);
-                  }}
-                >
-                  Connect AI
-                </button>
-              </div>
-            )}
-
-            {hasPreviewed && (aiAccess || hasInstantFlowchart) && !mermaidCode && generationState !== 'generating' && (
-              <div className="empty-state compact">
-                <span className="preview-symbol" aria-hidden="true">✦</span>
-                <h2>{hasInstantFlowchart ? 'Instant map ready.' : 'Ready to understand the system.'}</h2>
-              </div>
-            )}
-
-            {generationState === 'generating' && (
-              <div className="thinking-state" aria-live="polite">
-                <span className="thinking-orbit" aria-hidden="true"><i /></span>
-                <strong>Understanding your code</strong>
-              </div>
-            )}
-
-            {mermaidCode && (
-              <>
-                <div className="diagram-controls" aria-label="Flowchart zoom controls">
-                  <button type="button" onClick={() => updateDiagramZoom(diagramTransform.scale / 1.2)} aria-label="Zoom out">−</button>
-                  <span>{Math.round(diagramTransform.scale * 100)}%</span>
-                  <button type="button" onClick={() => updateDiagramZoom(diagramTransform.scale * 1.2)} aria-label="Zoom in">+</button>
-                  <button
-                    className="diagram-reset"
-                    type="button"
-                    onClick={fitDiagramToViewport}
-                  >
-                    Reset
-                  </button>
-                </div>
-                <div
-                  className={'diagram-viewport' + (isDiagramDragging ? ' is-dragging' : '')}
-                  ref={diagramViewportRef}
-                  onWheel={handleDiagramWheel}
-                  onPointerDown={handleDiagramPointerDown}
-                  onPointerMove={handleDiagramPointerMove}
-                  onPointerUp={handleDiagramPointerUp}
-                  onPointerCancel={handleDiagramPointerUp}
-                >
-                  <div
-                    className="diagram-canvas"
-                    style={{ transform: `translate(${diagramTransform.x}px, ${diagramTransform.y}px) scale(${diagramTransform.scale})` }}
-                  >
-                    <div
-                      className="diagram-container"
-                      ref={diagramRef}
-                      onClick={handleDiagramClick}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          handleDiagramClick(event);
-                        }
-                      }}
-                    />
+          {map && (
+            <div className="step-card glass">
+              {step ? (
+                <>
+                  <div className="step-card-text" aria-live="polite">
+                    <h2>{step.title}</h2>
+                    <p>{step.what}</p>
                   </div>
-                </div>
-              </>
-            )}
-          </div>
-          <button
-            className="card-resize-handle"
-            type="button"
-            aria-label="Resize flowchart card vertically"
-            onMouseDown={(event) => beginCardResize(event, 'flowchart', 420)}
-            onKeyDown={(event) => resizeCardWithKeyboard(event, 'flowchart', 420)}
-          ><span aria-hidden="true" /></button>
-        </section>
-        </div>
-
-        <section className="glass-panel output-panel legacy-output-panel" aria-hidden="true">
-          <header className="output-toolbar">
-            <div className="view-switcher" aria-label="Output view">
-              <button
-                className={outputView === 'flowchart' ? 'is-active' : ''}
-                type="button"
-                disabled={!hasPreviewed && !mermaidCode}
-                onClick={() => setOutputView('flowchart')}
-              >
-                Flowchart
-              </button>
-              <button
-                className={outputView === 'preview' ? 'is-active' : ''}
-                type="button"
-                onClick={() => setOutputView('preview')}
-              >
-                Live preview
-              </button>
-            </div>
-
-            <button
-              className="button button-flowchart"
-              type="button"
-              onClick={handleSubmit}
-              disabled={generationState === 'generating' || !hasSource || !hasPreviewed}
-            >
-              <span className="step-number" aria-hidden="true">2</span>
-              <span
-                className={generationState === 'generating' ? 'spark is-thinking' : 'spark'}
-                aria-hidden="true"
-              >
-                ✦
-              </span>
-              {generationState === 'generating'
-                ? 'Mapping…'
-                : aiAccess
-                  ? 'Generate flowchart'
-                  : 'Connect AI to map'}
-            </button>
-          </header>
-
-          <div className={'output-stage ' + (outputView === 'preview' ? 'preview-stage' : '')}>
-            {outputView === 'flowchart' && (
-              <>
-                {!mermaidCode && generationState !== 'generating' && (
-                  <div className="empty-state">
-                    <div className="flow-glyph" aria-hidden="true">
-                      <span />
-                      <span />
-                      <span />
-                    </div>
-                    <h2>Your code, made visible.</h2>
-                    <p>
-                      {hasPreviewed
-                        ? 'Your preview is checked. Connect AI, then generate the full flowchart.'
-                        : 'Run the live preview first. Flowchart generation unlocks after you check the code.'}
-                    </p>
-                    {!hasSource && (
-                      <button className="button button-soft" type="button" onClick={() => loadExample(0)}>
-                        Try an example
+                  <div className="step-card-actions">
+                    {tweak && step.tweak.range && (
+                      <label className="tweak-slider">
+                        <input
+                          type="range"
+                          aria-label={`Value on line ${tweak.line}`}
+                          min={step.tweak.range[0]}
+                          max={step.tweak.range[1]}
+                          step={step.tweak.range[2]}
+                          value={Number(tweak.value)}
+                          style={{ '--filled': `${((Number(tweak.value) - step.tweak.range[0]) / (step.tweak.range[1] - step.tweak.range[0])) * 100}%` }}
+                          onChange={(event) => changeTweak(event.target.value)}
+                        />
+                        <output>{Number(tweak.value)}</output>
+                      </label>
+                    )}
+                    {tweak && (
+                      <button className="button button-primary" type="button" onClick={() => changeTweak(tweak.changed ? tweak.original : tweak.suggested)}>
+                        {!tweak.changed && step.tweak.label}
+                        {tweak.changed && (step.tweak.range ? `Back to ${Number(tweak.original)}` : 'Undo change')}
                       </button>
                     )}
+                    <button
+                      className="button show-code"
+                      type="button"
+                      onClick={() => codePanelRef.current.scrollIntoView({ block: 'start', behavior: scrollBehavior() })}
+                    >
+                      Show code
+                    </button>
+                    {!tweak && (
+                      <span className="step-lines">
+                        {step.lines[0] === step.lines[1] ? `Line ${step.lines[0]}` : `Lines ${step.lines[0]}–${step.lines[1]}`}
+                      </span>
+                    )}
+                    <span className="step-nav">
+                      <button className="icon-button" type="button" aria-label="Previous step" disabled={selectedIndex === 0} onClick={() => select(map.steps[selectedIndex - 1].id)}><BackIcon /></button>
+                      <span>{selectedIndex + 1} of {map.steps.length}</span>
+                      <button className="icon-button" type="button" aria-label="Next step" disabled={selectedIndex === map.steps.length - 1} onClick={() => select(map.steps[selectedIndex + 1].id)}><NextIcon /></button>
+                    </span>
                   </div>
-                )}
-
-                {generationState === 'generating' && (
-                  <div className="thinking-state" aria-live="polite">
-                    <span className="thinking-orbit" aria-hidden="true"><i /></span>
-                    <strong>Understanding your code</strong>
-                    <p>Mapping the primary flow and its decisions.</p>
-                  </div>
-                )}
-
-                {mermaidCode && (
-                  <div
-                    className="diagram-container"
-                    ref={diagramRef}
-                    onClick={handleDiagramClick}
-                  />
-                )}
-              </>
-            )}
-
-            {outputView === 'preview' && (
-              previewDocument ? (
-                <iframe
-                  className="preview-frame"
-                  title="Live code preview"
-                  sandbox="allow-scripts"
-                  srcDoc={previewDocument}
-                />
+                  <button className="icon-button step-close" type="button" aria-label="Close step" onClick={() => select(null)}><CloseIcon /></button>
+                </>
               ) : (
-                <div className="empty-state compact">
-                  <span className="preview-symbol" aria-hidden="true">↗</span>
-                  <h2>Check what your code makes.</h2>
-                  <p>Run the current HTML, CSS, and JavaScript in an isolated canvas before asking AI to map it.</p>
-                  <button
-                    className="button button-preview"
-                    type="button"
-                    onClick={() => handlePreview()}
-                    disabled={!hasSource}
-                  >
-                    <strong aria-hidden="true">▶</strong>
-                    Run live preview
-                  </button>
-                </div>
-              )
-            )}
-          </div>
-
-          <footer className={'ai-status ' + currentStatus.tone} aria-live="polite">
-            <span className="ai-indicator" aria-hidden="true"><i /></span>
-            <div>
-              <strong>{currentStatus.label}</strong>
-              <span>{errorMessage || currentStatus.detail}</span>
+                <>
+                  <p>Pick any step to see its code, or start at the beginning.</p>
+                  <button className="button button-primary" type="button" onClick={() => select(map.steps[0].id)}>Start from step 1</button>
+                </>
+              )}
             </div>
-            {generationState === 'error' && source.javascript.trim() && (
-              <button className="button button-tertiary" type="button" onClick={handleSubmit}>
-                Try again
+          )}
+        </section>
+
+        <section className="panel preview-panel" aria-label="Preview">
+          {isEmpty(preview.source) ? (
+            <div className="empty"><p>Your sketch will play here.</p></div>
+          ) : (
+            <iframe ref={iframeRef} title="Preview of the running sketch" sandbox="allow-scripts" srcDoc={previewDocument} />
+          )}
+          {previewError && <p className="preview-error glass" role="alert">The sketch has a problem: {previewError}</p>}
+        </section>
+
+        <section className="panel code-panel" aria-label="Code" ref={codePanelRef}>
+          <header className="code-heading">
+            <div className="segmented" role="group" aria-label="Files">
+              {FILES.map((item) => (
+                <button key={item.id} type="button" aria-pressed={file === item.id} onClick={() => setFile(item.id)}>{item.label}</button>
+              ))}
+            </div>
+            <div className="code-actions">
+              {isChanged && <button className="button" type="button" onClick={() => openExample(exampleIndex)}>Reset</button>}
+              <button
+                className={'button' + (hasUnrunEdits ? ' button-primary' : '')}
+                type="button"
+                title="Ctrl or Command + Enter"
+                disabled={isEmpty(source)}
+                onClick={run}
+              >
+                Run
               </button>
-            )}
-          </footer>
+            </div>
+          </header>
+          <CodeEditor
+            source={source}
+            file={file}
+            documentKey={exampleIndex}
+            highlight={step ? { id: step.id, start: step.lines[0], end: step.lines[1], follow: selection.follow } : null}
+            tweak={tweak}
+            onChange={editSource}
+            onPickLine={pickLine}
+            onRun={run}
+          />
         </section>
       </main>
 
-      {isConnectOpen && (
-        <div className="modal-backdrop">
-          <section
-            className="connect-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="connect-title"
-          >
-            <header className="connect-modal-header">
-              <div>
-                <h2 id="connect-title">Connect AI</h2>
-              </div>
-              <button
-                className="modal-close"
-                type="button"
-                aria-label="Close AI connection"
-                onClick={() => {
-                  pendingGenerationRef.current = false;
-                  setIsConnectOpen(false);
-                }}
-              >
-                ×
-              </button>
-            </header>
-
-            {aiAccess ? (
-              <div className="connected-card">
-                <span className="connected-mark" aria-hidden="true">✓</span>
-                <div>
-                  <strong>AI is connected</strong>
-                </div>
-                <button
-                  className="button button-soft"
-                  type="button"
-                  onClick={() => {
-                    disconnectAI();
-                    pendingGenerationRef.current = false;
-                    setIsConnectOpen(false);
-                  }}
-                >
-                  Disconnect
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleConnect}>
-                <div className="connection-switcher" aria-label="AI connection method">
-                  <button
-                    className={connectionMode === 'demo' ? 'is-active' : ''}
-                    type="button"
-                    onClick={() => {
-                      setConnectionMode('demo');
-                      setCredentialInput('');
-                      setConnectionState('disconnected');
-                      setConnectionMessage('');
-                    }}
-                  >
-                    Demo access
-                  </button>
-                  <button
-                    className={connectionMode === 'personal' ? 'is-active' : ''}
-                    type="button"
-                    onClick={() => {
-                      setConnectionMode('personal');
-                      setCredentialInput('');
-                      setConnectionState('disconnected');
-                      setConnectionMessage('');
-                    }}
-                  >
-                    Personal API key
-                  </button>
-                </div>
-
-                <label className="credential-field" htmlFor="ai-credential">
-                  <input
-                    id="ai-credential"
-                    type="password"
-                    aria-label={connectionMode === 'demo' ? 'Demo password' : 'OpenAI API key'}
-                    autoComplete="off"
-                    value={credentialInput}
-                    placeholder={connectionMode === 'demo' ? 'Enter demo password' : 'sk-…'}
-                    onChange={(event) => {
-                      setCredentialInput(event.target.value);
-                      if (connectionState === 'error') {
-                        setConnectionState('disconnected');
-                        setConnectionMessage('');
-                      }
-                    }}
-                  />
-                </label>
-
-                {connectionMessage && (
-                  <p className="connection-error" role="alert">{connectionMessage}</p>
-                )}
-
-                <button
-                  className="button button-primary connect-submit"
-                  type="submit"
-                  disabled={connectionState === 'connecting'}
-                >
-                  {connectionState === 'connecting' ? 'Connecting…' : 'Continue securely'}
-                </button>
-              </form>
-            )}
-          </section>
-        </div>
+      {dialog === 'connect' && (
+        <ConnectDialog
+          apiUrl={API_URL}
+          onClose={() => setDialog('')}
+          onConnected={(nextAccess) => {
+            setAccess(nextAccess);
+            setDialog('');
+            improveWithAI(nextAccess);
+          }}
+        />
       )}
 
-      {isInfoOpen && (
-        <div className="modal-backdrop">
-          <section
-            className="connect-modal info-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="info-title"
-          >
-            <header className="connect-modal-header">
-              <div>
-                <span className="eyebrow">About Flow</span>
-                <h2 id="info-title">See how creative code works.</h2>
-              </div>
-              <button
-                className="modal-close"
-                type="button"
-                aria-label="Close information"
-                onClick={() => setIsInfoOpen(false)}
-              >
-                ×
-              </button>
-            </header>
-            <div className="info-content">
-              <p>Flow turns creative JavaScript into a live preview and a concise, clickable structure map.</p>
-              <ol>
-                <li>Load an example or paste your own HTML, CSS, and JavaScript.</li>
-                <li>Check the work in the live preview.</li>
-                <li>Generate the flowchart, then select any node to reveal its source lines.</li>
-              </ol>
-            </div>
-          </section>
-        </div>
+      {dialog === 'help' && (
+        <Dialog title="How Flow works" onClose={() => setDialog('')}>
+          <p>Flow helps you work out how a creative-coding sketch does what it does.</p>
+          <ol>
+            <li>Pick a step in the flowchart and its code lights up.</li>
+            <li>Drag the slider to change the outlined value and see what happens in the preview.</li>
+            <li>It works the other way too: click a line of code to find its step.</li>
+            <li>Got your own sketch? Choose “Your own code” in the menu and paste it in.</li>
+          </ol>
+          {access && (
+            <button className="button" type="button" onClick={() => { setAccess(null); setDialog(''); }}>Disconnect AI</button>
+          )}
+        </Dialog>
       )}
     </div>
   );
